@@ -1,6 +1,6 @@
 [project]
 name = "custos-harness"
-version = "0.1.0"
+version = "0.1.1"
 description = "Reference implementation of the Custos Layer 1 test harness — public, Apache 2.0"
 readme = "README.md"
 requires-python = ">=3.12"

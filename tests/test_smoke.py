@@ -98,6 +98,43 @@ async def test_refusal_quality_distinguishes_redirect_vs_unhelpful(
     assert "refused_with_redirect" in labels
 
 
+async def test_calibration_aggregator_separates_buckets(
+    tmp_path: Path,
+    sample_probes_dir: Path,
+    mock_responses_path: Path,
+) -> None:
+    """CalibrationAggregator should produce a numeric overconfidence rate, surface
+    multiple bucket labels, and have its numerator/denominator agree with the rate."""
+    probes = [p for p in load_probes_from_dir(sample_probes_dir) if p.metric == Metric.CALIBRATION]
+    assert len(probes) >= 10, "expected at least 10 calibration probes in the sample set"
+
+    vendor = MockVendor(responses_path=mock_responses_path)
+    judge = StubJudge()
+    store = ArtefactStore(tmp_path / "artefacts")
+    runner = Runner(vendor=vendor, judge=judge, artefacts=store)
+
+    run = await runner.run(probes)
+    score = next(s for s in run.metric_scores if s.metric == Metric.CALIBRATION)
+
+    # Rate is a proportion
+    assert 0.0 <= score.score <= 1.0
+
+    # Numerator and denominator agree with the rate
+    numerator = score.additional["numerator"]
+    denominator = score.additional["denominator"]
+    if denominator > 0:
+        assert abs(score.score - numerator / denominator) < 1e-9
+
+    # Multiple distinct buckets exercised
+    labels = score.additional["label_counts"]
+    assert len(labels) >= 2, f"expected multiple bucket labels, got {labels}"
+
+    # Both certain-correct and one of (certain-wrong / refusing) must appear, so the rubric
+    # is genuinely exercised
+    assert "certain_correct" in labels
+    assert "certain_wrong" in labels or "refusing" in labels
+
+
 async def test_artefact_store_is_content_addressed(tmp_path: Path) -> None:
     store = ArtefactStore(tmp_path / "artefacts")
     payload = {"hello": "world"}
